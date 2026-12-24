@@ -30,6 +30,8 @@ This page shows how to add a wordlist, so that a text in one more language can n
 `LANGS` reads the directory at import time, so the code needs no change.
 The package data includes each `res/*/*.json` file.
 Then add a row to the table in [Coverage](coverage.md).
+Change the number of languages in `README.md`, `docs/index.md` and `docs/coverage.md`.
+`python3 docs/check_examples.py` reports a missing row or a wrong number.
 
 ## Values
 
