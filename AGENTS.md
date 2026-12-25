@@ -17,7 +17,9 @@
 
 ## Setup and tests
 
-The test commands come from `.github/workflows/unit_tests.yml`.
+The install and `pytest` commands follow `.github/workflows/unit_tests.yml`.
+No workflow runs `docs/check_examples.py`.
+Run it after each change of the source, a test, a wordlist or a page.
 
 ```bash
 uv venv
