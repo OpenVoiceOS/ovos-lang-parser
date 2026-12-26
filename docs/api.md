@@ -51,7 +51,7 @@ Each entry holds these fields. They follow the `language` slot type of OVOS-INTE
 | `value.name` | The name of the primary language in its own language, or `None` |
 
 `value.name` comes from the wordlist that matches the code, else from CLDR.
-When the library takes the name from the wordlist of a related language, the name is in that language.
+When the library takes the name from the wordlist of a related language, the name is in that language. See [issue #58](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/58).
 
 ## Name a language code
 
@@ -152,10 +152,10 @@ A region or a private-use part stays in the tag.
 ## Limits
 
 - The whole-word step splits the text at spaces. A name with punctuation on it, such as `German.`, is not equal to `German`.
-  `extract_language` then finds no entry, and `extract_langcode` goes to the fuzzy match. Remove punctuation before the call.
+  `extract_language` then finds no entry, and `extract_langcode` goes to the fuzzy match. Remove punctuation before the call. See [issue #56](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/56).
 - The whole-word step does not read the context. A word that is also a language name matches.
   `Afar` is the English name of `aa`.
-- The fuzzy match changes the text to lowercase, but not the wordlist names. A capital letter in a name lowers the score.
+- The fuzzy match changes the text to lowercase, but not the wordlist names. A capital letter in a name lowers the score. See [issue #57](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/57).
 - The fuzzy match gives a code for almost any text. A low confidence means that the text can have no language name.
 - `extract_language` finds only the names that a wordlist holds. It does not search the CLDR names.
 

@@ -55,6 +55,8 @@ The tests are in `test/test_lang_parser.py`.
 - `extract_langcode` of that name gives the same code, with confidence 1.0.
   Thus the first name of a code must not be a name of another code, with or without capitals.
 - No code is `iw`, `jw` or `mo` after the load. The loader changes these codes for you.
+- `test_unsupported_language_raises` uses `ja` and `ru` as languages with no wordlist.
+  When you add one of them, remove it from the list in that test.
 
 The command is:
 
