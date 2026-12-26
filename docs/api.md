@@ -1,159 +1,163 @@
-# API reference
+# API
 
-Everything is importable from the top-level package:
+<!-- agent-hint
+covers: the public functions and LANGS, the match steps, the errors and the limits
+source: ovos_lang_parser/__init__.py, test/test_lang_parser.py
+generated: no
+verify: python3 docs/check_examples.py
+see: coverage.md, extending.md
+-->
+
+This page shows how to find a language name in a text and how to name a language code.
+It also gives each public function, the match steps and the limits.
+
+## Find the language that a text names
 
 ```python
-from ovos_lang_parser import (
-    extract_langcode,
-    pronounce_lang,
-    get_lang_data,
-    LANGS,
-)
+from ovos_lang_parser import extract_langcode
+
+extract_langcode("translate this into Brazilian Portuguese", "en")  # ('pt-br', 1.0)
+extract_langcode("please use American English here", "en")          # ('en-us', 1.0)
+extract_langcode("12345", "en")                                     # ('', 0.0)
 ```
 
-Two ideas run through the whole API:
+The second argument is the language of the text. The code in the answer can be any language.
 
-- A **language code** is an IETF/BCP-47 tag such as `en`, `pt`, or `pt-br`. Codes are
-  normalized to their modern lowercase form, so legacy tags collapse to the current one
-  (`iw` → `he`, `jw` → `jv`, `mo` → `ro`).
-- The **`lang`** argument is always *the language the names are written in*, not the
-  language being named. To read a French sentence, pass `lang="fr"`. The code it resolves to
-  can be any language.
+Compare the confidence with a threshold before you act on the code.
+The routing script, [`examples/routing.py`](../examples/routing.py), accepts 0.7 or more:
+
+```python
+code, confidence = extract_langcode("switch the voice to Brazilian Portuguese", "en")
+if confidence >= 0.7:
+    print(code)
+```
+
+## Find every language name in a text
+
+```python
+from ovos_lang_parser import extract_language
+
+extract_language("speak in German", "en")  # [{'span': [9, 15], 'surface': 'German', 'value': {'code': 'de', 'name': 'Deutsch'}}]
+extract_language("fala em japonês", "pt")  # [{'span': [8, 15], 'surface': 'japonês', 'value': {'code': 'ja', 'name': '日本語'}}]
+```
+
+Each entry holds these fields. They follow the `language` slot type of OVOS-INTENT-1, section 5.6.
+
+| Field | Content |
+| :--- | :--- |
+| `span` | The start and the end of the name in `text`, in characters. The end is not included |
+| `surface` | `text[start:end]` |
+| `value.code` | The BCP-47 code, in lowercase |
+| `value.name` | The name of the primary language in its own language, or `None` |
+
+`value.name` comes from the wordlist that matches the code, else from CLDR.
+When the library takes the name from the wordlist of a related language, the name is in that language. See [issue #58](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/58).
+
+## Name a language code
+
+```python
+from ovos_lang_parser import pronounce_lang
+
+pronounce_lang("de", "pt")      # 'Alemão'
+pronounce_lang("de-at", "en")   # 'German'
+pronounce_lang("mwl", "en")     # 'Mirandese'
+pronounce_lang("iw", "en")      # 'Hebrew'
+pronounce_lang("xx", "en")      # 'xx'
+```
+
+The function uses the first of these that exists:
+
+1. The name of the full tag in the wordlist.
+2. The name of the base language in the wordlist. `de-at` gets the name of `de`.
+3. The CLDR display name, from `langcodes`. `mwl` is not in the `en` wordlist and gets its CLDR name.
+4. The code that you gave, unchanged.
+
+## How `extract_langcode` matches
+
+```mermaid
+flowchart TD
+    A["text"] --> B{"a wordlist name is in the text<br/>as whole words?"}
+    B -- yes --> C["code of the name, confidence 1.0"]
+    B -- no --> D["fuzzy match of the text<br/>against each wordlist name"]
+    D --> E{"score is 0.9 or more?"}
+    E -- yes --> F["code and score from the wordlist"]
+    E -- no --> G{"CLDR knows the text as a name,<br/>with a higher score of 0.9 or more?"}
+    G -- yes --> H["CLDR code and score"]
+    G -- no --> I{"score is 0?"}
+    I -- yes --> J["empty code, confidence 0.0"]
+    I -- no --> F
+```
+
+1. **Whole words.** The text and the names are compared without case. The words must be equal.
+   The name with the most words wins. `American English` wins over `English`.
+   Between two names with the same number of words, the first one in the text wins.
+2. **Fuzzy match.** `match_one` of `ovos-utils` scores the whole text against each name.
+   With `rapidfuzz` it uses the token set ratio. Without `rapidfuzz` it uses `difflib`, so the scores differ.
+3. **CLDR names.** `langcodes.find` covers languages that the wordlist does not hold.
+   The step compares the whole text with the name, so it works when the text is only the name:
+
+```python
+extract_langcode("Mirandese", "en")  # ('mwl', 1.0)
+```
+
+## Reference
+
+Import each name from `ovos_lang_parser`.
+
+### `extract_langcode(text: str, lang: str) -> Tuple[str, float]`
+
+Returns `(code, confidence)`. The confidence is from 0 to 1.
+A text that is blank or not a string gives `('', 0.0)`.
+
+### `extract_language(text: str, lang: str) -> List[Dict]`
+
+Returns one entry for each wordlist name in the text, in text order. Entries do not overlap.
+The longest name takes its words first. A text that is blank or not a string gives `[]`.
+
+### `pronounce_lang(lang_code: str, lang: str) -> str`
+
+Returns the name of `lang_code` in the language `lang`.
+When the wordlist holds several names for a code, the function returns the first one.
+A `lang_code` that is not a string comes back unchanged.
+
+### `get_lang_data(lang: str) -> Dict[str, str]`
+
+Returns the `{name: code}` table of the wordlist for `lang`. Each name of each code is a key.
+
+```python
+from ovos_lang_parser import get_lang_data
+
+get_lang_data("en")["German"]  # 'de'
+```
+
+### `LANGS`
+
+The sorted list of the languages that have a wordlist. [Coverage](coverage.md) shows each one.
+
+## The `lang` argument
+
+`lang` is the language of the names, not the language that they name.
+The library selects a wordlist with `closest_lang` of `ovos-spec-tools`, which uses the CLDR language distance.
+Thus `pt-br` uses `pt`, and `en-US` uses `en`.
+A related language can also match: `gsw` (Swiss German) uses `de`, and `arz` (Egyptian Arabic) uses `ar`.
+
+When no wordlist is close enough, the call raises `ValueError`.
+`extract_language` returns `[]` for a blank text before it reads `lang`.
+
+## Codes
+
+Codes come back in lowercase. Old codes change to the current code: `iw` to `he`, `jw` to `jv` and `mo` to `ro`.
+A region or a private-use part stays in the tag.
+
+## Limits
+
+- The whole-word step splits the text at spaces. A name with punctuation on it, such as `German.`, is not equal to `German`.
+  `extract_language` then finds no entry, and `extract_langcode` goes to the fuzzy match. Remove punctuation before the call. See [issue #56](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/56).
+- The whole-word step does not read the context. A word that is also a language name matches.
+  `Afar` is the English name of `aa`.
+- The fuzzy match changes the text to lowercase, but not the wordlist names. A capital letter in a name lowers the score. See [issue #57](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/57).
+- The fuzzy match gives a code for almost any text. A low confidence means that the text can have no language name.
+- `extract_language` finds only the names that a wordlist holds. It does not search the CLDR names.
 
 ---
-
-## `extract_langcode(text, lang) -> tuple[str, float]`
-
-Find the language named in `text`, where `text` is written in `lang`.
-
-| Parameter | Type | Meaning |
-|-----------|------|---------|
-| `text` | `str` | Free text that mentions a language, e.g. `"translate to German"`. |
-| `lang` | `str` | The language `text` is written in (must resolve to one of `LANGS`). |
-
-Returns `(langcode, confidence)`:
-
-- `langcode`: the best-matching BCP-47 code.
-- `confidence`: a float from `0.0` to `1.0`.
-
-Matching works in two stages:
-
-1. **Exact match.** If `text`, whitespace-collapsed and case-folded, equals a known name, the
-   result is that code with confidence `1.0`.
-2. **Fuzzy match.** Otherwise a token-set-ratio matcher scores `text` against every known
-   name and returns the best one. Because it is token-set based, a clean language name
-   surrounded by other words still scores `1.0`. The surrounding tokens do not count against
-   it. What *does* lower the score is punctuation stuck to the name (`Chinese?`), a
-   misspelling, or text with no language name at all.
-
-```python
-extract_langcode("Portuguese", "en")                  # ('pt', 1.0)   exact
-extract_langcode("translate this to German", "en")    # ('de', 1.0)   name is a clean token
-extract_langcode("alemão", "pt")                       # ('de', 1.0)   exact, in Portuguese
-extract_langcode("inglés", "es")                       # ('en', 1.0)   exact, in Spanish
-extract_langcode("say it in Mandarin Chinese?", "en")  # ('zh', 0.41)  '?' stuck to the name
-```
-
-For best results on free text, strip surrounding punctuation before calling.
-
-### Confidence and thresholds
-
-Because stage 2 always returns *some* best match, `extract_langcode` never signals "no
-language here" on its own. Text with no language mention still returns a low-confidence
-guess:
-
-```python
-extract_langcode("the weather today", "en")           # e.g. ('rm', 0.45)  (noise)
-```
-
-Apply a threshold suited to your input. As a rule of thumb:
-
-- **`== 1.0`**: a clean, unambiguous name (safe to trust).
-- **`>= 0.7`**: a confident mention (good default for NER/routing).
-- **`< 0.5`**: treat as "no language mentioned".
-
-Tune against your own data. Noisy free text warrants a higher floor than short labels, and
-stripping punctuation first keeps genuine mentions above the threshold.
-
-### Errors
-
-Raises `ValueError` if `lang` has no bundled wordlist and is too far from any that does.
-
----
-
-## `pronounce_lang(langcode, lang) -> str`
-
-The human-readable name of `langcode`, rendered in the language `lang`.
-
-| Parameter | Type | Meaning |
-|-----------|------|---------|
-| `langcode` | `str` | The BCP-47 code to name, e.g. `"de"` or `"pt-br"`. |
-| `lang` | `str` | The language the returned name should be written in. |
-
-```python
-pronounce_lang("de", "en")       # 'German'
-pronounce_lang("de", "pt")       # 'Alemão'
-pronounce_lang("pt-br", "en")    # 'Brazilian Portuguese'
-pronounce_lang("pt-br", "pt")    # 'Português do Brasil'
-```
-
-Resolution order:
-
-1. The name for the full tag (`pt-br`), if the wordlist has one.
-2. Otherwise the name for the base subtag (`pt`).
-3. Otherwise `langcode` returned unchanged (never raises for an unknown code):
-
-```python
-pronounce_lang("xx-YY", "en")    # 'xx-YY'
-```
-
-When a language has several spellings, the **first** listed in the wordlist is treated as
-canonical and is what `pronounce_lang` returns.
-
----
-
-## `get_lang_data(lang) -> dict[str, str]`
-
-The full `{name: code}` lookup table for names written in `lang`. Every known spelling of a
-language appears as a key, all mapping to the same code.
-
-```python
-data = get_lang_data("en")
-data["German"]      # 'de'
-data["Portuguese"]  # 'pt'
-len(data)           # hundreds of entries
-```
-
-Use this when you want to do your own matching, build an autocomplete list, or inspect what
-the library knows. Raises `ValueError` if `lang` has no bundled wordlist.
-
----
-
-## `LANGS -> list[str]`
-
-Sorted list of the language codes whose names the library can parse. These are the valid
-values for the `lang` argument.
-
-```python
-import ovos_lang_parser
-ovos_lang_parser.LANGS
-# ['an', 'ar', 'ast', 'bg', 'ca', 'da', 'de', 'en', 'es', 'eu', 'fr',
-#  'fy', 'gl', 'hr', 'it', 'kab', 'nl', 'oc', 'pt', 'ro', 'sk']
-```
-
-`lang` does not have to be an exact member. It is matched to the closest available wordlist,
-so `en-us` and `en-gb` both use the `en` list. Only a `lang` with no close match raises.
-
----
-
-## Notes for advanced use
-
-- **Caching.** Wordlists are loaded once and memoized (`lru_cache`), so repeated calls are
-  cheap. The first call for a given `lang` pays the JSON-load cost.
-- **Thread safety.** All functions are pure reads over immutable in-memory data. They are safe
-  to call concurrently.
-- **No network, no models.** Everything resolves from bundled JSON under the package's `res/`
-  directory. See [coverage.md](coverage.md) for the data model.
-
----
-[Home](../README.md) · [Coverage →](coverage.md)
+[← Prev](index.md) · [Home](index.md) · [Next →](coverage.md)

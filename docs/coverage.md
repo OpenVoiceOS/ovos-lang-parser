@@ -1,85 +1,70 @@
-# Coverage and data model
+# Coverage
 
-## Languages you can parse names in
+<!-- agent-hint
+covers: the wordlists, the language tags that use them and the regional entries
+source: ovos_lang_parser/res/, ovos_lang_parser/__init__.py
+generated: no, but docs/check_examples.py compares the table with ovos_lang_parser/res/
+verify: python3 docs/check_examples.py
+see: api.md, extending.md
+-->
 
-`extract_langcode`, `pronounce_lang`, and `get_lang_data` all take a `lang` argument:
-the language the *names* are written in. The library ships wordlists for **21** of them:
+This page shows which languages a text can be written in, and what each wordlist holds.
 
-| Code | Language | Code | Language | Code | Language |
-|------|----------|------|----------|------|----------|
-| `an` | Aragonese | `de` | German | `it` | Italian |
-| `ar` | Arabic | `en` | English | `kab` | Kabyle |
-| `ast` | Asturian | `es` | Spanish | `nl` | Dutch |
-| `bg` | Bulgarian | `eu` | Basque | `oc` | Occitan |
-| `ca` | Catalan | `fr` | French | `pt` | Portuguese |
-| `da` | Danish | `fy` | Frisian | `ro` | Romanian |
-| | | `gl` | Galician | `sk` | Slovak |
-| | | `hr` | Croatian | | |
+## Languages of the text
 
-The authoritative, runtime list is always:
+The `lang` argument of each function selects a wordlist. The package has wordlists for 21 languages.
 
-```python
-import ovos_lang_parser
-ovos_lang_parser.LANGS
+A row with a regional tag names the wordlist that the tag uses.
+**Entries** is the number of language codes in the wordlist file.
+**Regional entries** are the codes with a region or a script that the file names.
+
+| Tag | Language | Wordlist | Entries | Regional entries |
+| :--- | :--- | :--- | ---: | :--- |
+| `pt-PT` | Portuguese (Portugal) | `pt` | 187 | `en-us`, `pt-br` |
+| `pt-BR` | Portuguese (Brazil) | `pt` | 187 | `en-us`, `pt-br` |
+| `es-CO` | Spanish (Colombia) | `es` | 153 | `en-us`, `pt-br` |
+| `fr-FR` | French (France) | `fr` | 153 | `en-us`, `pt-br` |
+| `it-IT` | Italian (Italy) | `it` | 153 | `en-us`, `pt-br` |
+| `de-DE` | German (Germany) | `de` | 184 | none |
+| `nl-NL` | Dutch (Netherlands) | `nl` | 153 | `en-us`, `pt-br` |
+| `da-DK` | Danish (Denmark) | `da` | 154 | `en-us`, `pt-br` |
+| `kab` | Kabyle | `kab` | 135 | none |
+| `hi-IN` | Hindi (India) | not supported | | |
+| `bn-IN` | Bengali (India) | not supported | | |
+| `mwr` | Marwari | not supported | | |
+| `an` | Aragonese | `an` | 242 | none |
+| `ar` | Arabic | `ar` | 134 | none |
+| `ast` | Asturian | `ast` | 182 | none |
+| `bg` | Bulgarian | `bg` | 148 | none |
+| `ca` | Catalan | `ca` | 153 | `en-us`, `pt-br` |
+| `en` | English | `en` | 153 | `en-us`, `pt-br` |
+| `eu` | Basque | `eu` | 141 | none |
+| `fy` | Western Frisian | `fy` | 169 | none |
+| `gl` | Galician | `gl` | 153 | `en-us`, `pt-br` |
+| `hr` | Croatian | `hr` | 148 | none |
+| `oc` | Occitan | `oc` | 156 | `nl-be`, `sw-cd`, `zh-hans`, `zh-hant` |
+| `ro` | Romanian | `ro` | 153 | `en-us`, `pt-br` |
+| `sk` | Slovak | `sk` | 148 | none |
+
+This command prints the list of the installed package:
+
+```bash
+python -c "import ovos_lang_parser; print(ovos_lang_parser.LANGS)"
 ```
 
-A `lang` value does not have to be an exact member. It is matched to the closest wordlist,
-so regional variants like `en-us` or `pt-pt` resolve to `en` / `pt`. A `lang` too far from
-any bundled list raises `ValueError`.
+## Languages that a text can name
 
-## What each wordlist covers
+The codes in a wordlist are far more than the 21 languages above.
+For example, the `en` wordlist names Swahili, although no wordlist for Swahili exists.
 
-Each wordlist maps a few hundred **target** languages (keyed by ISO 639 code) to their names
-in that language. So the `en` wordlist knows the English names of hundreds of languages, the
-`pt` wordlist their Portuguese names, and so on. The target set is far broader than the 21
-name languages above. You can resolve "Swahili", "Tibetan", or "Esperanto" even though the
-library cannot parse names *written in* those languages.
+The loader joins old codes with their current code, so a loaded table can hold fewer codes than the file.
+This command prints the number of codes in each loaded table:
 
-Approximate distinct target codes per wordlist:
-
-| `lang` | targets | `lang` | targets | `lang` | targets |
-|--------|--------:|--------|--------:|--------|--------:|
-| `an` | 242 | `es` | 153 | `nl` | 153 |
-| `ar` | 134 | `eu` | 140 | `oc` | 156 |
-| `ast` | 182 | `fr` | 153 | `pt` | 186 |
-| `bg` | 148 | `fy` | 169 | `ro` | 153 |
-| `ca` | 153 | `gl` | 153 | `sk` | 148 |
-| `da` | 153 | `hr` | 148 | | |
-| `de` | 184 | `it` | 153 | | |
-| `en` | 153 | `kab` | 134 | | |
-
-## The data model
-
-Wordlists live under `ovos_lang_parser/res/<lang>/langs.json`. Each file is a JSON object
-keyed by BCP-47 code:
-
-```json
-{
-  "de": "German",
-  "pt": "Portuguese",
-  "pt-br": "Brazilian Portuguese",
-  "en-us": "American English"
-}
+```bash
+python -c "import ovos_lang_parser as p; print({l: len(set(p.get_lang_data(l).values())) for l in p.LANGS})"
 ```
 
-A value may also be a **template** using `(a|b)` alternation, which the loader expands into
-every spelling. For example `"Bislamá Bichlamar"` and templated forms like
-`"(Modern |)Greek"` become multiple accepted names, all mapping to the same code. The
-**first** name listed for a code is treated as canonical. It is what `pronounce_lang`
-returns.
-
-At load time (`get_lang_data` / the internal loader):
-
-- codes are normalized to modern lowercase form (legacy `iw` → `he`, `jw` → `jv`,
-  `mo` → `ro`), so duplicate aliases merge onto one code
-- templates are expanded to individual names
-- results are memoized so a wordlist is parsed only once.
-
-Both full and base tags coexist: `pt` and `pt-br` are separate keys, which is what lets
-`extract_langcode` return `pt-br` for "Brazilian Portuguese" while `pronounce_lang("pt-br",
-…)` falls back to the `pt` name when a region-specific one is absent.
-
-To add a language, see [extending.md](extending.md).
+A code that a wordlist does not hold can still have a CLDR name. [API](api.md) gives the order.
 
 ---
-[← API reference](api.md) · [Home](../README.md) · [Extending →](extending.md)
+[← Prev](api.md) · [Home](index.md) · [Next →](extending.md)

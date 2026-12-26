@@ -1,171 +1,79 @@
 # ovos-lang-parser
 
-Map spoken and written **language names** to standard **IETF/BCP-47 language codes**, and
-back, in many languages, offline, with a two-function API.
+<!-- agent-hint
+covers: what the library does, how to install it, one quickstart and the public names
+source: ovos_lang_parser/__init__.py, requirements.txt, test/test_lang_parser.py, examples/
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
 
-```
-"Brazilian Portuguese"  ->  "pt-br"
-"alemão" (Portuguese)   ->  "de"
-"pt-br"  ->  "Português do Brasil"   (rendered in Portuguese)
-"pt-br"  ->  "Brazilian Portuguese"  (rendered in English)
-```
+`ovos-lang-parser` finds a language name in a text and gives its BCP-47 code.
+It also gives the name of a language code. The text and the name can be in any of 21 languages.
 
-The library understands language names written in **21 languages** (see
-[Coverage](#coverage)). A user can say "French" in English, "français" in French, or
-"Französisch" in German, and each resolves to the code `fr`. This is the piece you need
-whenever a human names a language in free text and your code needs a canonical code to act
-on: routing to a translation/TTS/STT engine, tagging an entity, or normalizing a messy
-label.
-
-It ships as part of OpenVoiceOS, but has **no OVOS runtime dependency** and is useful in any
-plain-Python project.
+The library has its wordlists inside the package. It loads no model and makes no network call.
 
 ## Install
 
 ```bash
-pip install ovos-lang-parser
-# or
-uv add ovos-lang-parser
+uv pip install --prerelease=allow ovos-lang-parser
 ```
 
-Runtime dependencies are small: [`langcodes`](https://github.com/rspeer/langcodes) for tag
-normalization and `ovos-utils` for the fuzzy matcher. There are no models and no network
-calls: the wordlists are bundled.
+Use the flag, because `extract_language` and some of the wordlists are only in prereleases.
 
-## 30-second quickstart
+The fuzzy match uses [rapidfuzz](https://pypi.org/project/rapidfuzz/) when it is installed.
+The install above does not add it. Without it, the fuzzy match uses `difflib` from the Python standard library
+and writes an error line to the log. To add it:
+
+```bash
+uv pip install "rapidfuzz>=3.6,<4.0"
+```
+
+## Quickstart
 
 ```python
 from ovos_lang_parser import extract_langcode, pronounce_lang
 
-# name -> code (second arg is the language the text is written in)
-print(extract_langcode("Brazilian Portuguese", "en"))          # -> ('pt-br', 1.0)
-print(extract_langcode("translate this to German", "en"))      # -> ('de', 1.0)
+# the second argument is the language of the text
+extract_langcode("translate this into Brazilian Portuguese", "en")  # ('pt-br', 1.0)
+extract_langcode("quiero aprender japonés", "es")                   # ('ja', 1.0)
 
-# code -> name, rendered in a chosen language
-print(pronounce_lang("de", "en"))   # -> German
-print(pronounce_lang("de", "pt"))   # -> Alemão
+# the second argument is the language of the answer
+pronounce_lang("de", "pt")      # 'Alemão'
+pronounce_lang("pt-br", "en")   # 'Brazilian Portuguese'
 ```
 
-That is the whole surface for most callers: `extract_langcode` reads a name out of text and
-returns `(code, confidence)`. `pronounce_lang` turns a code back into a human name.
+`extract_langcode` returns a code and a confidence from 0 to 1.
+It can return a code for a text that names no language, so compare the confidence with a threshold.
 
-## The API in one screen
+## Public names
 
-| Function | Purpose | Returns |
-|----------|---------|---------|
-| `extract_langcode(text, lang)` | Find the language named in `text` (written in `lang`) | `(langcode, confidence)`. Confidence is `0.0` to `1.0`, and an exact name match is `1.0` |
-| `pronounce_lang(langcode, lang)` | Human name of `langcode`, rendered in `lang` | `str` (falls back to the base tag, then to `langcode` unchanged) |
-| `get_lang_data(lang)` | The full `{name: code}` table for `lang` | `dict[str, str]` |
-| `LANGS` | Codes of the languages a name can be written in | `list[str]` |
+| Name | What it does |
+| :--- | :--- |
+| `extract_langcode` | Gives the code and the confidence for the language that a text names |
+| `extract_language` | Gives each language name in a text, with its position and code |
+| `pronounce_lang` | Gives the name of a language code |
+| `get_lang_data` | Gives the `{name: code}` table of one wordlist |
+| `LANGS` | Lists the languages that have a wordlist |
 
-In both functions `lang` is the language the *names* are written in, not the language being
-named. `extract_langcode("français", "fr")` and `extract_langcode("French", "en")` both give
-`fr`. See [docs/api.md](docs/api.md) for full signatures, the confidence model, and edge
-behavior.
+## Example scripts
 
-## Use it outside OVOS
+Each script runs from a checkout of this repository, in an environment that has the package installed.
 
-The same two functions cover a range of standalone jobs. Each example below is a runnable
-script under [`examples/`](examples/): run `pip install ovos-lang-parser`, then run the script.
-No OVOS stack is required.
-
-### Entity extraction / NER: pull a language out of free text
-
-You have a sentence and want to know which language it mentions.
-
-```python
-from ovos_lang_parser import extract_langcode
-
-for text in ["translate this to Brazilian Portuguese",
-             "can you say it in Mandarin Chinese?",
-             "I'd like the subtitles in Greek"]:
-    code, conf = extract_langcode(text, "en")
-    if conf >= 0.7:
-        print(f"{text!r} -> {code} ({conf:.2f})")
-```
-
-Because matching is fuzzy, apply a confidence threshold to decide whether a language was
-really mentioned. Full script:
-[`examples/ner_language_mentions.py`](examples/ner_language_mentions.py).
-
-### Routing: pick a translation / TTS / STT engine by name
-
-A user names a target language. You resolve it to a code and hand that to whatever engine
-your pipeline drives.
-
-```python
-from ovos_lang_parser import extract_langcode
-
-def resolve_target(user_request, spoken_in="en"):
-    code, conf = extract_langcode(user_request, spoken_in)
-    return code if conf >= 0.7 else None
-
-print(resolve_target("read it back to me in German"))   # -> de  (feed to your TTS)
-```
-
-Full script (with a mock engine table): [`examples/routing.py`](examples/routing.py).
-
-### Normalization: canonicalize messy names and autonyms to one code
-
-Aliases, autonyms, and localized spellings all collapse to a single canonical code, so you
-can deduplicate and standardize labels regardless of how they were written.
-
-```python
-from ovos_lang_parser import extract_langcode
-
-labels = [("Deutsch", "de"), ("alemão", "pt"), ("German", "en"), ("allemand", "fr")]
-for name, written_in in labels:
-    code, _ = extract_langcode(name, written_in)
-    print(f"{name:>10} -> {code}")   # all -> de
-```
-
-Full script: [`examples/normalization.py`](examples/normalization.py).
-
-### In an OVOS skill vs. standalone
-
-The API is identical. Only where you get `text` and `lang` differs.
-
-```python
-# Standalone language-routing utility
-code, conf = extract_langcode(user_input, "en")
-
-# Inside an OVOS skill, the utterance and its language come from the session
-class MySkill(OVOSSkill):
-    def handle_translate(self, message):
-        utterance = message.data["utterance"]
-        code, conf = extract_langcode(utterance, self.lang)
-        ...
-```
-
-## Coverage
-
-Names can be written in **21 languages**. Each carries a table of a few hundred target
-languages keyed by ISO 639 code.
-
-| | | | |
-|---|---|---|---|
-| `an` Aragonese | `ar` Arabic | `ast` Asturian | `bg` Bulgarian |
-| `ca` Catalan | `da` Danish | `de` German | `en` English |
-| `es` Spanish | `eu` Basque | `fr` French | `fy` Frisian |
-| `gl` Galician | `hr` Croatian | `it` Italian | `kab` Kabyle |
-| `nl` Dutch | `oc` Occitan | `pt` Portuguese | `ro` Romanian |
-| `sk` Slovak | | | |
-
-The live list is always `ovos_lang_parser.LANGS`. Adding a language means dropping in one
-JSON file. See [docs/coverage.md](docs/coverage.md) and [docs/extending.md](docs/extending.md).
+| Script | What it shows |
+| :--- | :--- |
+| [`examples/ner_language_mentions.py`](examples/ner_language_mentions.py) | Find the language that a sentence names |
+| [`examples/routing.py`](examples/routing.py) | Select an engine from the language that a user names |
+| [`examples/normalization.py`](examples/normalization.py) | Reduce names in several languages to one code |
 
 ## Documentation
 
-- [docs/api.md](docs/api.md): full reference, confidence model, edge behavior
-- [docs/coverage.md](docs/coverage.md): supported languages and the data model
-- [docs/extending.md](docs/extending.md): add a language wordlist
-- [examples/](examples/): runnable scripts for each use case
-
-## Related projects
-
-- [ovos-number-parser](https://github.com/OpenVoiceOS/ovos-number-parser): numbers
-- [ovos-date-parser](https://github.com/OpenVoiceOS/ovos-date-parser): dates and times
-- [ovos-color-parser](https://github.com/OVOSHatchery/ovos-color-parser): colors
+| Page | What you get there |
+| :--- | :--- |
+| [API](docs/api.md) | Each function, the match steps and the limits |
+| [Coverage](docs/coverage.md) | The wordlists and the language tags that use them |
+| [Add a language](docs/extending.md) | The wordlist format and the tests that it must pass |
+| [OpenVoiceOS technical manual](https://openvoiceos.github.io/beta-technical-manual/lang-parser/) | The library in the OpenVoiceOS system |
 
 ## License
 

@@ -1,22 +1,19 @@
-# Adding a language
+# Add a language
 
-Teaching the parser to read language names written in a new language means adding one
-wordlist. No code changes are required. `LANGS` is discovered from the filesystem at import
-time.
+<!-- agent-hint
+covers: the wordlist format, the loader rules and the tests that a wordlist must pass
+source: ovos_lang_parser/__init__.py, test/test_lang_parser.py, test/test_packaging.py
+generated: no
+verify: python3 docs/check_examples.py
+see: coverage.md, api.md
+-->
+
+This page shows how to add a wordlist, so that a text in one more language can name languages.
 
 ## Steps
 
-1. **Create the directory and file:**
-
-   ```
-   ovos_lang_parser/res/<lang>/langs.json
-   ```
-
-   where `<lang>` is the BCP-47 code of the language the names are written in (for example
-   `sv` for Swedish).
-
-2. **Fill in `{code: name}` pairs.** Key each entry by the BCP-47 code of the *target*
-   language; the value is that language's name in `<lang>`:
+1. Make the file `ovos_lang_parser/res/<lang>/langs.json`. `<lang>` is the BCP-47 code of the language of the names.
+2. Add one entry for each target language. The key is its code. The value is its name in `<lang>`.
 
    ```json
    {
@@ -27,50 +24,45 @@ time.
    }
    ```
 
-   - The **first** name for a code is canonical. It is what `pronounce_lang` returns. List
-     the most natural spelling first.
-   - Provide both base and regional tags where they differ (`pt` and `pt-br`). A regional tag
-     with no entry falls back to the base name automatically.
+   This fragment shows the format. A full wordlist needs more than 100 codes.
+3. Run the tests.
 
-3. **Add spelling variants with templates** when several forms should all resolve to one
-   code. Use `(a|b)` alternation in a single string value:
+`LANGS` reads the directory at import time, so the code needs no change.
+The package data includes each `res/*/*.json` file.
+Then add a row to the table in [Coverage](coverage.md).
+Change the number of languages in `README.md`, `docs/index.md` and `docs/coverage.md`.
+`python3 docs/check_examples.py` reports a missing row or a wrong number.
 
-   ```json
-   { "el": "(nygrekiska|grekiska)" }
-   ```
+## Values
 
-   Both "nygrekiska" and "grekiska" become accepted names for `el`. Alternations can appear
-   anywhere in the string and nest.
+A value is a string or a list of strings.
+The first name of a code is the name that `pronounce_lang` returns.
 
-That is the whole contribution. Drop the file in, and the new code appears in `LANGS`
-automatically.
+A string can hold alternatives as `(a|b)`. The loader makes one name from each alternative:
 
-## Verifying your wordlist
-
-```python
-import ovos_lang_parser
-from ovos_lang_parser import extract_langcode, pronounce_lang, get_lang_data
-
-assert "<lang>" in ovos_lang_parser.LANGS
-
-# names resolve back to codes
-assert extract_langcode("<a name from your file>", "<lang>")[0] == "<expected code>"
-
-# codes resolve back to your canonical names
-print(pronounce_lang("de", "<lang>"))
-
-# inspect the whole table
-print(len(get_lang_data("<lang>")), "names loaded")
+```json
+{ "el": "(nygrekiska|grekiska)" }
 ```
 
-## Conventions
+The loader does not expand alternatives inside a list.
 
-- Codes are normalized to modern lowercase form on load, so you may use legacy aliases
-  (`iw`, `jw`, `mo`). They merge onto the current code (`he`, `jv`, `ro`). Prefer the modern
-  code when authoring.
-- Keep the file UTF-8 and valid JSON. The loader reads it directly.
-- Names are matched case-insensitively at runtime, so casing in the file is only cosmetic.
-  Keep it natural for `pronounce_lang` output.
+## Tests that a wordlist must pass
+
+The tests are in `test/test_lang_parser.py`.
+
+- The table holds more than 100 codes.
+- `pronounce_lang` gives a name, not the code, for each code of the table.
+- `extract_langcode` of that name gives the same code, with confidence 1.0.
+  Thus the first name of a code must not be a name of another code, with or without capitals.
+- No code is `iw`, `jw` or `mo` after the load. The loader changes these codes for you.
+- `test_unsupported_language_raises` uses `ja` and `ru` as languages with no wordlist.
+  When you add one of them, remove it from the list in that test.
+
+The command is:
+
+```bash
+pytest test
+```
 
 ---
-[← Coverage](coverage.md) · [Home](../README.md)
+[← Prev](coverage.md) · [Home](index.md)
