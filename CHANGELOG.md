@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0a4](https://github.com/OpenVoiceOS/ovos-lang-parser/tree/0.8.0a4) (2026-12-26)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-lang-parser/compare/0.8.0a3...0.8.0a4)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#59](https://github.com/OpenVoiceOS/ovos-lang-parser/pull/59) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.8.0a3](https://github.com/OpenVoiceOS/ovos-lang-parser/tree/0.8.0a3) (2026-11-03)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-lang-parser/compare/0.8.0a2...0.8.0a3)
