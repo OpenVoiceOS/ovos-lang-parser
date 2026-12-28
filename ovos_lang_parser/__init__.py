@@ -277,7 +277,7 @@ def _name_tokens(text: str) -> Iterator[Tuple[str, int, int]]:
         if not char.isspace() and not unicodedata.category(char).startswith("P"):
             continue
         # Keep joined words like Schottisch-Gälisch and Ge'ez intact.
-        if char in "-'’·" and i > start and text[i + 1:i + 2].isalnum():
+        if char in "-\u2010\u2011'\u2019·" and i > start and text[i + 1:i + 2].isalnum():
             continue
         if start < i:
             yield text[start:i].casefold(), start, i

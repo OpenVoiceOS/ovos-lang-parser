@@ -334,7 +334,9 @@ class TestExtractLanguage(unittest.TestCase):
     def test_punctuation_inside_a_name_must_match(self):
         entries = extract_language("American, English", "en")
         self.assertEqual([e["surface"] for e in entries], ["English"])
-        self.assertEqual(extract_language("German-speaking", "en"), [])
+        for hyphen in ("-", "\u2010", "\u2011"):
+            with self.subTest(hyphen=hyphen):
+                self.assertEqual(extract_language(f"German{hyphen}speaking", "en"), [])
         entries = extract_language("Schottisch-Gälisch", "de")
         self.assertEqual([e["surface"] for e in entries], ["Schottisch-Gälisch"])
 
