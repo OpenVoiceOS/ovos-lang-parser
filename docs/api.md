@@ -37,7 +37,7 @@ if confidence >= 0.7:
 ```python
 from ovos_lang_parser import extract_language
 
-extract_language("speak in German", "en")  # [{'span': [9, 15], 'surface': 'German', 'value': {'code': 'de', 'name': 'Deutsch'}}]
+extract_language("speak in German.", "en")  # [{'span': [9, 15], 'surface': 'German', 'value': {'code': 'de', 'name': 'Deutsch'}}]
 extract_language("fala em japonês", "pt")  # [{'span': [8, 15], 'surface': 'japonês', 'value': {'code': 'ja', 'name': '日本語'}}]
 ```
 
@@ -112,7 +112,8 @@ A text that is blank or not a string gives `('', 0.0)`.
 ### `extract_language(text: str, lang: str) -> List[Dict]`
 
 Returns one entry for each wordlist name in the text, in text order. Entries do not overlap.
-The longest name takes its words first. A text that is blank or not a string gives `[]`.
+The longest name takes its words first. Surrounding punctuation stays outside the span.
+`American, English` matches only `English`. A text that is blank or not a string gives `[]`.
 
 ### `pronounce_lang(lang_code: str, lang: str) -> str`
 
@@ -151,8 +152,8 @@ A region or a private-use part stays in the tag.
 
 ## Limits
 
-- The whole-word step splits the text at spaces. A name with punctuation on it, such as `German.`, is not equal to `German`.
-  `extract_language` then finds no entry, and `extract_langcode` goes to the fuzzy match. Remove punctuation before the call. See [issue #56](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/56).
+- `extract_langcode` splits the text at spaces. A name with punctuation on it, such as `German.`, goes to the fuzzy match.
+  Remove punctuation before calling `extract_langcode` for an exact match.
 - The whole-word step does not read the context. A word that is also a language name matches.
   `Afar` is the English name of `aa`.
 - The fuzzy match changes the text to lowercase, but not the wordlist names. A capital letter in a name lowers the score. See [issue #57](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/57).

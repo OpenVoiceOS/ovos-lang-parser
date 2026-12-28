@@ -30,8 +30,9 @@ varieties — they do not name every dialect. The contract is explicit:
 import json
 import os.path
 import re
+import unicodedata
 from functools import lru_cache
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 import langcodes
 from ovos_spec_tools.language import closest_lang, lang_distance, standardize_lang
@@ -269,6 +270,25 @@ def _autonym(code: str) -> Optional[str]:
     return None
 
 
+def _name_tokens(text: str) -> Iterator[Tuple[str, int, int]]:
+    """Yield case-folded tokens with their offsets in the original text."""
+    start = 0
+    for i, char in enumerate(text):
+        if not char.isspace() and not unicodedata.category(char).startswith("P"):
+            continue
+        # Keep joined words like Schottisch-Gälisch and Ge'ez intact.
+        if char in "-'’·" and i > start and text[i + 1:i + 2].isalnum():
+            continue
+        if start < i:
+            yield text[start:i].casefold(), start, i
+        if not char.isspace():
+            # "American, English" must not match "American English".
+            yield char, i, i + 1
+        start = i + 1
+    if start < len(text):
+        yield text[start:].casefold(), start, len(text)
+
+
 def extract_language(text: str, lang: str) -> List[Dict]:
     """Extract OVOS-INTENT-1 §5.6 ``language`` typed-slot entries from ``text``.
 
@@ -281,23 +301,20 @@ def extract_language(text: str, lang: str) -> List[Dict]:
     Portuguese" (-> ``pt-br``) ``name`` is ``"Português"``, not a Brazilian
     variant. A non-string or blank ``text``, or unmatched text, yields ``[]``.
 
-    Only names that occur verbatim as a run of whole words are recognized
-    (the same exact-match rule :func:`extract_langcode` applies before its
-    fuzzy fallback); a fuzzy-only reading has no reliable span and is not
-    reported here. The longest name wins at a given position ("American
-    English" over "English"), and matches do not overlap.
+    Names must match whole words. Surrounding punctuation is outside the
+    span. The longest name wins at a given position ("American English"
+    over "English"), and matches do not overlap.
     """
     if not isinstance(text, str) or not text.strip():
         return []
     langs = get_lang_data(lang)
-    tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"\S+", text)]
-    tokens_cf = [t[0].casefold() for t in tokens]
+    tokens = list(_name_tokens(text))
+    tokens_cf = [t[0] for t in tokens]
     # longest name first, so "American English" claims its span before "English" can
-    names_by_len = sorted(langs.items(), key=lambda kv: -len(kv[0].split()))
+    names = [([t[0] for t in _name_tokens(name)], code) for name, code in langs.items()]
     claimed: List[Tuple[int, int]] = []
     entries = []
-    for name, code in names_by_len:
-        name_tokens = name.casefold().split()
+    for name_tokens, code in sorted(names, key=lambda pair: -len(pair[0])):
         span = len(name_tokens)
         if not span:
             continue
