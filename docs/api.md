@@ -92,6 +92,7 @@ flowchart TD
    The name with the most words wins. `American English` wins over `English`.
    Between two names with the same number of words, the first one in the text wins.
 2. **Fuzzy match.** `match_one` of `ovos-utils` scores the whole text against each name.
+   The parser casefolds both the text and the names before scoring them.
    With `rapidfuzz` it uses the token set ratio. Without `rapidfuzz` it uses `difflib`, so the scores differ.
 3. **CLDR names.** `langcodes.find` covers languages that the wordlist does not hold.
    The step compares the whole text with the name, so it works when the text is only the name:
@@ -155,7 +156,6 @@ A region or a private-use part stays in the tag.
   `extract_language` then finds no entry, and `extract_langcode` goes to the fuzzy match. Remove punctuation before the call. See [issue #56](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/56).
 - The whole-word step does not read the context. A word that is also a language name matches.
   `Afar` is the English name of `aa`.
-- The fuzzy match changes the text to lowercase, but not the wordlist names. A capital letter in a name lowers the score. See [issue #57](https://github.com/OpenVoiceOS/ovos-lang-parser/issues/57).
 - The fuzzy match gives a code for almost any text. A low confidence means that the text can have no language name.
 - `extract_language` finds only the names that a wordlist holds. It does not search the CLDR names.
 

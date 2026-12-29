@@ -230,7 +230,11 @@ def extract_langcode(text: str, lang: str) -> Tuple[str, float]:
                 break
     if best is not None:
         return best[2], 1.0
-    code, conf = match_one(query, langs, strategy=MatchStrategy.TOKEN_SET_RATIO)
+    # Fold both sides as in the exact match, keeping the first code on ties.
+    folded = {}
+    for name, code in langs.items():
+        folded.setdefault(name.casefold(), code)
+    code, conf = match_one(query, folded, strategy=MatchStrategy.TOKEN_SET_RATIO)
     # A strong wordlist match is authoritative and keeps its curated code.
     # Only when the wordlist is unsure do we consult CLDR names (which cover
     # languages no wordlist bundles), and never below the guarded floor.
