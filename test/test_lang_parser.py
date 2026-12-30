@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from ovos_lang_parser import (LANGS, extract_langcode, extract_language,
                               get_lang_data, pronounce_lang)
@@ -185,6 +186,19 @@ class TestExtractLangcode(unittest.TestCase):
     def test_case_insensitive(self):
         self.assertEqual(extract_langcode("portuguese", "en")[0], "pt")
         self.assertEqual(extract_langcode("FRENCH", "en")[0], "fr")
+
+    def test_fuzzy_match_ignores_the_case_of_wordlist_names(self):
+        names = get_lang_data("en")
+        folded = {name.casefold(): code for name, code in names.items()}
+        with patch("ovos_lang_parser.get_lang_data", return_value=folded):
+            expected = extract_langcode("Romnian", "en")
+        self.assertEqual(expected[0], "ro")
+        self.assertEqual(extract_langcode("Romnian", "en"), expected)
+
+    def test_fuzzy_match_keeps_the_first_name_after_casefolding(self):
+        names = {"Weißrussisch": "be", "weissrussisch": "other"}
+        with patch("ovos_lang_parser.get_lang_data", return_value=names):
+            self.assertEqual(extract_langcode("Weissrusisch", "de")[0], "be")
 
     def test_name_embedded_in_utterance(self):
         code, conf = extract_langcode("I speak French fluently", "en")
