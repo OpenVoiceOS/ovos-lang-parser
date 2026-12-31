@@ -333,6 +333,30 @@ class TestExtractLanguage(unittest.TestCase):
         self.assertEqual(entries[0]["surface"], "American English")
         self.assertEqual(entries[0]["value"]["code"], "en-us")
 
+    def test_punctuation_is_outside_the_name(self):
+        entries = extract_language("speak in German.", "en")
+        self.assertEqual(entries, [{
+            "span": [9, 15], "surface": "German",
+            "value": {"code": "de", "name": "Deutsch"},
+        }])
+
+    def test_punctuation_separates_names_without_changing_offsets(self):
+        entries = extract_language("“American English”,German?", "en")
+        self.assertEqual([(e["span"], e["surface"], e["value"]["code"]) for e in entries],
+                         [([1, 17], "American English", "en-us"), ([19, 25], "German", "de")])
+
+    def test_punctuation_inside_a_name_must_match(self):
+        entries = extract_language("American, English", "en")
+        self.assertEqual([e["surface"] for e in entries], ["English"])
+        for hyphen in ("-", "\u2010", "\u2011"):
+            with self.subTest(hyphen=hyphen):
+                self.assertEqual(extract_language(f"German{hyphen}speaking", "en"), [])
+        entries = extract_language("Schottisch-Gälisch", "de")
+        self.assertEqual([e["surface"] for e in entries], ["Schottisch-Gälisch"])
+
+    def test_combining_marks_do_not_create_word_boundaries(self):
+        self.assertEqual(extract_language("German\u0301", "en"), [])
+
     def test_regioned_code_names_primary_subtag_only(self):
         # §5.6: name is the autonym of the primary language subtag, never a
         # regional variant, even when the code itself carries the region
